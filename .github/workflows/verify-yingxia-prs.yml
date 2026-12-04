@@ -1,0 +1,53 @@
+name: Verify Yingxia PRs
+
+on:
+  push:
+    branches: [ci/verify-yingxia-prs]
+    paths: [.github/workflows/verify-yingxia-prs.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: PR ${{ matrix.pr }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 4225
+            commit: 64cecfec5af85f00d4fd41b594518d7f455736a0
+          - pr: 4358
+            commit: 138e0e2c79fba076880150869c1cb717e968ebf7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.commit }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '19'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Check Apple tools and install missing dependencies
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          command -v pkg-config >/dev/null || brew install pkgconf
+          command -v mvn >/dev/null || brew install maven
+          df -h .
+      - name: Run the repository verification script
+        run: bash Scripts/verify.sh
+      - name: Collect verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-logs-pr-${{ matrix.pr }}
+          path: build/verify-*.log
+          if-no-files-found: ignore
+          retention-days: 3
